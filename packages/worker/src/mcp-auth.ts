@@ -21,6 +21,10 @@ import { oauthScopes } from './oauth-handlers.ts'
 export const mcpResourcePath = '/mcp'
 export const protectedResourceMetadataPath =
 	'/.well-known/oauth-protected-resource'
+/** RFC 9728 path insertion: `/.well-known/oauth-protected-resource/mcp`. */
+export const rfc9728ProtectedResourceMetadataPath = `${protectedResourceMetadataPath}${mcpResourcePath}`
+/** Cursor probes `{mcpURL}/.well-known/oauth-protected-resource`. */
+export const appendedProtectedResourceMetadataPath = `${mcpResourcePath}${protectedResourceMetadataPath}`
 
 type OAuthEnv = Env & {
 	OAUTH_PROVIDER?: OAuthHelpers
@@ -50,7 +54,8 @@ export function buildProtectedResourceMetadata(origin: string) {
 export function isProtectedResourceMetadataRequest(pathname: string) {
 	return (
 		pathname === protectedResourceMetadataPath ||
-		pathname === `${protectedResourceMetadataPath}${mcpResourcePath}`
+		pathname === rfc9728ProtectedResourceMetadataPath ||
+		pathname === appendedProtectedResourceMetadataPath
 	)
 }
 
@@ -66,9 +71,10 @@ export function handleProtectedResourceMetadata(request: Request, env?: Env) {
 
 function buildWwwAuthenticateHeader(origin: string) {
 	const resourceMetadata = `${origin}${protectedResourceMetadataPath}`
-	const scope =
-		oauthScopes.length > 0 ? ` scope="${oauthScopes.join(' ')}"` : ''
-	return `Bearer resource_metadata="${resourceMetadata}"${scope}`
+	// Cursor discards WWW-Authenticate unless it is exactly
+	// Bearer resource_metadata="<PRM URL>" with no extra parameters (scope,
+	// error, realm, ...). Scopes stay in PRM `scopes_supported`.
+	return `Bearer resource_metadata="${resourceMetadata}"`
 }
 
 function createUnauthorizedResponse(origin: string) {

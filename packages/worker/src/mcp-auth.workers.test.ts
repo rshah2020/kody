@@ -8,30 +8,21 @@ import {
 	buildProtectedResourceMetadata,
 	handleMcpRequest,
 	handleProtectedResourceMetadata,
+	isProtectedResourceMetadataRequest,
 	mcpResourcePath,
 	protectedResourceMetadataPath,
+	rfc9728ProtectedResourceMetadataPath,
+	appendedProtectedResourceMetadataPath,
 } from './mcp-auth.ts'
 import { oauthScopes } from './oauth-handlers.ts'
 import { createStableUserIdFromEmail } from './user-id.ts'
 import { consoleError } from '#worker/test-support/console-spies.ts'
 import { createWaitUntilDrain } from '#worker/test-support/user-meter.ts'
 
-function expectAuthenticateHeader(
-	header: string,
-	origin: string,
-	options: {
-		expectScope?: boolean
-	} = {},
-) {
-	expect(header).toContain(
-		`resource_metadata="${origin}${protectedResourceMetadataPath}"`,
+function expectAuthenticateHeader(header: string, origin: string) {
+	expect(header).toBe(
+		`Bearer resource_metadata="${origin}${protectedResourceMetadataPath}"`,
 	)
-
-	if (options.expectScope ?? true) {
-		if (oauthScopes.length > 0) {
-			expect(header).toContain(`scope="${oauthScopes.join(' ')}"`)
-		}
-	}
 }
 
 function createHelpers(overrides: Partial<OAuthHelpers> = {}): OAuthHelpers {
@@ -473,6 +464,30 @@ test('protected resource metadata advertises header bearer methods', () => {
 	const metadata = buildProtectedResourceMetadata('https://example.com')
 	expect(metadata.bearer_methods_supported).toEqual(['header'])
 	expect(metadata.resource).toBe('https://example.com/mcp')
+})
+
+test('protected resource metadata is served at RFC 9728 insertion and appended Cursor layouts', async () => {
+	const origin = 'https://example.com'
+	const expected = buildProtectedResourceMetadata(origin)
+	const paths = [
+		protectedResourceMetadataPath,
+		rfc9728ProtectedResourceMetadataPath,
+		appendedProtectedResourceMetadataPath,
+	]
+	for (const path of paths) {
+		expect(isProtectedResourceMetadataRequest(path)).toBe(true)
+		const response = handleProtectedResourceMetadata(
+			new Request(`${origin}${path}`),
+		)
+		expect(response.status).toBe(200)
+		expect(await response.json()).toEqual(expected)
+	}
+	expect(isProtectedResourceMetadataRequest(mcpResourcePath)).toBe(false)
+	expect(
+		isProtectedResourceMetadataRequest(
+			'/.well-known/oauth-authorization-server',
+		),
+	).toBe(false)
 })
 
 test('mcp request enforces token audience and forwards caller props', async () => {

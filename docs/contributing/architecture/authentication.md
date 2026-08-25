@@ -571,7 +571,16 @@ routed from `packages/worker/src/index.ts`.
 - Requires `Authorization: Bearer <token>`
 - Token is validated via OAuth provider helpers (`unwrapToken`)
 - Audience must match the app origin or `<origin>/mcp`
-- Unauthenticated requests return `401` with `WWW-Authenticate` metadata
+- Unauthenticated requests return `401` with `WWW-Authenticate` exactly
+  `Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"` (no
+  extra parameters — Cursor discards the header otherwise). Scopes are
+  advertised in protected-resource metadata `scopes_supported`.
+- Protected-resource metadata is served at
+  `/.well-known/oauth-protected-resource`, the RFC 9728 insertion path
+  `/.well-known/oauth-protected-resource/mcp`, and the appended path
+  `/mcp/.well-known/oauth-protected-resource`. Authorization-server metadata is
+  served at `/.well-known/oauth-authorization-server` and at
+  `/mcp/.well-known/oauth-authorization-server`.
 - The account email must be verified; unverified accounts receive a
   `403 email_verification_required` response (see the email verification section
   above)

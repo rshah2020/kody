@@ -21,17 +21,20 @@ The default `fetch` handler delegates to `OAuthProvider` from
 `@cloudflare/workers-oauth-provider`, which means OAuth endpoints and token
 infrastructure are available alongside normal app routes.
 
-Before that, `GET`/`HEAD`/`OPTIONS` on `/.well-known/oauth-protected-resource`
-are handled in `packages/worker/src/index.ts` itself. The OAuth provider
-library’s built-in handler for that path advertises `resource` as the request
-**origin** only; this app’s MCP server is identified by `<origin>/mcp`. Serving
-our own metadata on that URL keeps the RFC 8707 `resource` value consistent for
-clients (e.g. some MCP stacks) that discover metadata from the 401
-`resource_metadata` URL and would otherwise get `invalid_target` at the token
-endpoint. Protected-resource metadata and MCP auth challenges resolve the origin
-from the inbound request URL (via `getAppBaseUrl`) so clients connecting through
-`kody.codes` or a workers.dev host get matching resource values. `APP_BASE_URL`
-is only the fallback for background work with no request URL.
+Before that, `GET`/`HEAD`/`OPTIONS` on protected-resource metadata are handled
+in `packages/worker/src/index.ts` itself. The OAuth provider library's built-in
+handler for `/.well-known/oauth-protected-resource` advertises `resource` as the
+request **origin** only; this app's MCP server is identified by `<origin>/mcp`.
+Serving our own metadata on that URL keeps the RFC 8707 `resource` value
+consistent for clients (e.g. some MCP stacks) that discover metadata from the
+401 `resource_metadata` URL and would otherwise get `invalid_target` at the
+token endpoint. The same document is also served at the RFC 9728 insertion path
+(`/.well-known/oauth-protected-resource/mcp`) and the appended path Cursor
+probes (`/mcp/.well-known/oauth-protected-resource`). Protected-resource
+metadata and MCP auth challenges resolve the origin from the inbound request URL
+(via `getAppBaseUrl`) so clients connecting through `kody.codes` or a
+workers.dev host get matching resource values. `APP_BASE_URL` is only the
+fallback for background work with no request URL.
 
 ## Routing order
 
@@ -55,8 +58,13 @@ Requests are handled in this order:
    - In confirmed local, preview, and test runtimes, an unset package-app origin
      is a no-op and package apps are served inline at step 9 below.
 1. Public OAuth metadata (before `OAuthProvider`):
-   - Protected resource metadata (base path only):
-     `/.well-known/oauth-protected-resource` (`GET` / `HEAD` / `OPTIONS`)
+   - Protected resource metadata: `/.well-known/oauth-protected-resource`,
+     `/.well-known/oauth-protected-resource/mcp` (RFC 9728 insertion), and
+     `/mcp/.well-known/oauth-protected-resource` (appended layout) (`GET` /
+     `HEAD` / `OPTIONS`)
+   - Authorization server metadata at the appended layout Cursor probes:
+     `/mcp/.well-known/oauth-authorization-server` (`GET` / `HEAD` / `OPTIONS`)
+     — rewritten to `/.well-known/oauth-authorization-server`
    - Client ID Metadata Document: `/oauth/client-metadata.json` (`GET` / `HEAD`
      / `OPTIONS`) — Kody-as-client CIMD. Served from the request origin so
      `client_id` matches the fetch URL.
@@ -70,7 +78,7 @@ Requests are handled in this order:
 3. Browser noise endpoint:
    - `/.well-known/appspecific/com.chrome.devtools.json` (returns 204)
 4. OAuth protected resource metadata endpoint (inside the default handler, for
-   the `/mcp` suffix path only):
+   the `/mcp` suffix path only; also served earlier at the appended layout):
    - `/.well-known/oauth-protected-resource/mcp`
 5. MCP endpoint:
    - `/mcp` (requires OAuth bearer token). After authentication,

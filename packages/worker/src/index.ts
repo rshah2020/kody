@@ -91,6 +91,8 @@ export {
 	OAuthPurgeCoordinator,
 }
 
+const appendedAuthorizationServerMetadataPath = `${mcpResourcePath}${oauthPaths.discovery}`
+
 // Immutable caching is only safe when asset URLs are versioned by a real
 // commit sha. In local dev the build id falls back to a constant ('dev'), so
 // an immutable header would pin browsers to a stale bundle across rebuilds.
@@ -461,7 +463,8 @@ function isOAuthProviderOwnedPath(pathname: string) {
 		pathname === oauthPaths.token ||
 		pathname === oauthPaths.register ||
 		pathname === oauthPaths.discovery ||
-		pathname === protectedResourceMetadataPath ||
+		pathname === appendedAuthorizationServerMetadataPath ||
+		isProtectedResourceMetadataRequest(pathname) ||
 		pathname.startsWith(`${protectedResourceMetadataPath}/`) ||
 		pathname.startsWith(oauthPaths.apiPrefix)
 	)
@@ -561,7 +564,7 @@ const workerHandler = {
 			return addOAuthDiscoveryCorsHeaders(clientIdMetadataResponse, request)
 		}
 
-		if (url.pathname === protectedResourceMetadataPath) {
+		if (isProtectedResourceMetadataRequest(url.pathname)) {
 			if (request.method === 'OPTIONS') {
 				return addOAuthDiscoveryCorsHeaders(
 					new Response(null, {
@@ -595,6 +598,23 @@ const workerHandler = {
 				return addOAuthDiscoveryCorsHeaders(metadataResponse, request)
 			}
 		}
+
+		// Cursor probes {mcpURL}/.well-known/oauth-authorization-server instead of
+		// the RFC 8414 issuer path. Rewrite to the provider's document so both
+		// layouts return the same metadata.
+		if (url.pathname === appendedAuthorizationServerMetadataPath) {
+			const issuerUrl = new URL(request.url)
+			issuerUrl.pathname = oauthPaths.discovery
+			const issuerRequest = new Request(issuerUrl.toString(), request)
+			try {
+				const response = await oauthProvider.fetch(issuerRequest, env, ctx)
+				return addOAuthDiscoveryCorsHeaders(response, request)
+			} catch (error) {
+				Sentry.captureException(error)
+				return createOAuthProviderExceptionResponse(error, oauthPaths.discovery)
+			}
+		}
+
 		try {
 			return await oauthProvider.fetch(request, env, ctx)
 		} catch (error) {

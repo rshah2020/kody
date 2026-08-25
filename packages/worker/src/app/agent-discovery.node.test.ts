@@ -78,6 +78,12 @@ test('agent discovery documents describe the MCP server and public pages', async
 	expect(authMd).toContain('"skill": "connect-kody"')
 	expect(authMd).toContain(`"register_uri": "${origin}/oauth/register"`)
 	expect(authMd).toContain(`${origin}${mcpResourcePath}`)
+	expect(authMd).toContain(
+		`${origin}${mcpResourcePath}/.well-known/oauth-protected-resource`,
+	)
+	expect(authMd).toContain(
+		`${origin}${mcpResourcePath}/.well-known/oauth-authorization-server`,
+	)
 
 	const homeMd = buildHomeMarkdown(origin)
 	expect(homeMd.startsWith('# Kody\n')).toBe(true)

@@ -28,7 +28,26 @@ test('mcp endpoint requires OAuth bearer auth', async () => {
 
 	expect(response.status).toBe(401)
 	const authenticateHeader = response.headers.get('WWW-Authenticate') ?? ''
-	expect(authenticateHeader).toMatch(/^Bearer\s+/)
+	expect(authenticateHeader).toBe(
+		`Bearer resource_metadata="${server.origin}/.well-known/oauth-protected-resource"`,
+	)
+
+	const prm = await fetch(
+		new URL('/mcp/.well-known/oauth-protected-resource', server.origin),
+	)
+	expect(prm.status).toBe(200)
+	expect(await prm.json()).toMatchObject({
+		resource: `${server.origin}/mcp`,
+		authorization_servers: [server.origin],
+	})
+
+	const asMetadata = await fetch(
+		new URL('/mcp/.well-known/oauth-authorization-server', server.origin),
+	)
+	expect(asMetadata.status).toBe(200)
+	expect(await asMetadata.json()).toMatchObject({
+		authorization_endpoint: `${server.origin}/oauth/authorize`,
+	})
 })
 
 test('authenticated MCP search shows admin capabilities only to admin users', async () => {
